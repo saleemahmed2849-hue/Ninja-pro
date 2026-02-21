@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ninja Esports Pro</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    
+    <style>
+        :root { --gold: #d4af37; --black: #000; --dark: #121212; --gray: #222; --green: #2ecc71; --red: #e74c3c; }
+        body { background: var(--black); color: white; font-family: sans-serif; margin: 0; overflow-x: hidden; }
+        
+        #loading-screen { position: fixed; width: 100%; height: 100vh; background: var(--black); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; }
+        .spinner { width: 50px; height: 50px; border: 5px solid #333; border-top: 5px solid var(--gold); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        .hidden { display: none !important; }
+        .screen { padding: 20px; padding-bottom: 80px; min-height: 100vh; }
+        .gold-text { color: var(--gold); font-weight: bold; }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; background: #222; border: 1px solid var(--gold); color: white; border-radius: 5px; box-sizing: border-box; }
+
+        button { background: var(--gold); color: black; border: none; padding: 12px 20px; border-radius: 5px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; }
+        button:active { transform: scale(0.98); }
+        button:disabled { background: #444; color: #888; cursor: not-allowed; }
+
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--dark); border-bottom: 1px solid var(--gold); }
+        .mode-card { background: var(--dark); border: 1px solid var(--gold); padding: 25px; margin: 15px 0; border-radius: 10px; text-align: center; font-size: 1.2rem; font-weight: bold; cursor: pointer; }
+        
+        /* Tournament Card */
+        .t-card { background: var(--gray); border-radius: 12px; padding: 15px; margin-top: 20px; border: 1px solid #333; position: relative; }
+        .t-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #444; padding-bottom: 10px; }
+        .status-badge { padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+        .status-open { background: var(--green); color: black; }
+        .status-started { background: var(--red); color: white; }
+        
+        .t-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+        .t-item { background: #1a1a1a; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #333; }
+        .t-label { font-size: 10px; color: #888; display: block; }
+        .t-val { font-size: 14px; font-weight: bold; color: var(--gold); }
+        
+        .room-info { background: #000; border: 1px dashed var(--gold); padding: 10px; text-align: center; margin: 10px 0; border-radius: 8px; }
+        
+        /* Wallet Box Styling */
+        .wallet-box { background: #111; padding: 15px; border-radius: 10px; border: 1px dashed #444; margin-top: 20px; }
+        
+        /* Admin Section */
+        .admin-section { background: #1a1a1a; padding: 15px; margin-bottom: 20px; border: 1px solid var(--gold); border-radius: 10px; }
+        .admin-section h4 { margin-top: 0; color: var(--gold); border-bottom: 1px solid #333; padding-bottom: 5px; }
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; background: var(--dark); display: flex; justify-content: space-around; padding: 15px 0; border-top: 1px solid var(--gold); z-index: 100; }
+        .nav-item { text-align: center; font-size: 0.8rem; cursor: pointer; color: #888; }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <h2 class="gold-text">NINJA LOADING</h2>
+        <div class="spinner"></div>
+    </div>
+
+    <div id="auth-screen" class="screen hidden">
+        <h1 class="gold-text" align="center">NINJA ESPORTS</h1>
+        <div id="login-box">
+            <input type="text" id="login-name" placeholder="Enter Name">
+            <input type="password" id="login-pass" placeholder="Enter Password">
+            <button onclick="login()">Login</button>
+            <p align="center" onclick="toggleAuth()">New User? <span class="gold-text">Register</span></p>
+        </div>
+        <div id="register-box" class="hidden">
+            <input type="text" id="reg-name" placeholder="Enter Name">
+            <input type="password" id="reg-pass" placeholder="Enter Password">
+            <button onclick="register()">Register</button>
+            <p align="center" onclick="toggleAuth()">Have Account? <span class="gold-text">Login</span></p>
+        </div>
+    </div>
+
+    <div id="home-screen" class="screen hidden">
+        <div class="top-bar">
+            <span onclick="checkAdminTrigger()" style="cursor:pointer" class="gold-text">NINJA ESPORTS</span>
+            <div id="user-coins-display">💎 0</div>
+        </div>
+        <div class="mode-card" onclick="openMode('BR SOLO')">BR SOLO</div>
+        <div class="mode-card" onclick="openMode('CS 2V2')">CS 2V2</div>
+        <div class="mode-card" onclick="openMode('LONE WOLF 2V2')">LONE WOLF 2V2</div>
+        <div class="mode-card" onclick="openMode('BR 2V2')">BR 2V2</div>
+    </div>
+
+    <div id="tourney-list-screen" class="screen hidden">
+        <button onclick="showScreen('home-screen')" style="width: auto; margin-bottom: 20px;">← Back</button>
+        <h2 id="mode-title" class="gold-text" align="center"></h2>
+        <div id="matches-container"></div>
+    </div>
+
+    <div id="join-confirm-screen" class="screen hidden">
+        <h2 class="gold-text" align="center">TOURNAMENT JOIN CONFIRMATION</h2>
+        <div style="background:#1a1a1a; padding:20px; border-radius:10px; border:1px solid var(--gold);">
+            <p>In-Game Name (Free Fire):</p>
+            <input type="text" id="join-ign" placeholder="Enter In-Game Name">
+            <p>App Name (Ninja Esports):</p>
+            <input type="text" id="join-appname" readonly>
+            <p>Free Fire UID:</p>
+            <input type="text" id="join-uid" placeholder="Enter FF UID">
+            <button onclick="finalJoinStep()">Confirm</button>
+            <button onclick="showScreen('tourney-list-screen')" style="background:#444; color:white; margin-top:10px;">Cancel</button>
+        </div>
+    </div>
+
+    <div id="wallet-screen" class="screen hidden">
+        <h2 align="center">My Wallet</h2>
+        <div style="background: #111; padding: 20px; border-radius: 15px; border: 1px solid var(--gold); text-align: center;">
+            <p>Current Balance: <span class="gold-text" style="font-size: 24px;">💎 <span id="prof-coins-wallet">0</span></span></p>
+            <div style="display:flex; gap:10px; margin-top:20px;">
+                <button style="background: var(--red); color:white;" onclick="toggleWalletAction('deposit')">Deposit</button>
+                <button style="background: var(--green); color:white;" onclick="toggleWalletAction('withdraw')">Withdraw</button>
+            </div>
+            
+            <div id="wallet-action-container" class="wallet-box hidden"></div>
+
+            <button style="margin-top:20px; background:#25D366; color:white;" onclick="window.open('https://wa.me/923168951240')">CONTACT ADMIN ON WHATSAPP</button>
+        </div>
+    </div>
+
+    <div id="profile-screen" class="screen hidden">
+        <h2 class="gold-text" align="center">My Profile</h2>
+        <div align="center" style="margin-top: 40px; background:#111; padding:20px; border-radius:10px;">
+            <div class="profile-item">User Name: <span id="prof-name" class="gold-text"></span></div>
+            <div class="profile-item" style="margin-top:10px;">Balance: 💎 <span id="prof-coins" class="gold-text"></span></div>
+            <button style="background:red; color:white; margin-top:30px;" onclick="logout()">LOGOUT</button>
+        </div>
+    </div>
+
+    <div id="admin-panel" class="screen hidden">
+        <button onclick="showScreen('home-screen')">Exit Admin</button>
+        <h2 class="gold-text">Admin Panel</h2>
+        
+        <div class="admin-section">
+            <h4>1. Publish Match</h4>
+            <select id="adm-mode"><option>BR SOLO</option><option>CS 2V2</option><option>LONE WOLF 2V2</option><option>BR 2V2</option></select>
+            <input type="text" id="adm-id" placeholder="Room ID">
+            <input type="text" id="adm-pass" placeholder="Room Pass">
+            <input type="number" id="adm-limit" placeholder="Player Limit">
+            <input type="number" id="adm-fee" placeholder="Entry Fee">
+            <input type="text" id="adm-prize" placeholder="Prize Pool">
+            <input type="time" id="adm-time">
+            <button onclick="publishMatch()">Publish</button>
+        </div>
+
+        <div class="admin-section">
+            <h4>2. Manage Matches</h4>
+            <div id="admin-matches-list"></div>
+        </div>
+
+        <div id="admin-player-list-modal" class="hidden" style="background:#000; border:1px solid var(--gold); padding:15px; border-radius:10px; margin-bottom:20px;">
+            <h4 class="gold-text">Joined Players Details</h4>
+            <div id="player-details-content" style="font-size:13px; max-height:200px; overflow-y:auto;"></div>
+            <button onclick="document.getElementById('admin-player-list-modal').classList.add('hidden')" style="margin-top:10px; padding:5px;">Close List</button>
+        </div>
+
+        <div class="admin-section">
+            <h4>3. Add/Deduct Coins</h4>
+            <input type="text" id="adm-target-user" placeholder="User Name">
+            <input type="number" id="adm-amount" placeholder="Amount">
+            <div style="display:flex; gap:10px;">
+                <button onclick="adjustCoins('add')">Add</button>
+                <button onclick="adjustCoins('deduct')" style="background:red">Deduct</button>
+            </div>
+        </div>
+
+        <div class="admin-section">
+            <h4>4. Registered Users</h4>
+            <div id="admin-all-users" style="max-height:150px; overflow-y:auto; font-size:12px;"></div>
+        </div>
+
+        <div class="admin-section">
+            <h4>5. Withdraw Requests</h4>
+            <div id="admin-req-list"></div>
+        </div>
+    </div>
+
+    <nav id="nav-bar" class="bottom-nav hidden">
+        <div class="nav-item" onclick="showScreen('home-screen')">🏠<br>Home</div>
+        <div class="nav-item" onclick="showScreen('wallet-screen')">💰<br>Wallet</div>
+        <div class="nav-item" onclick="showScreen('profile-screen')">👤<br>Profile</div>
+    </nav>
+
+    <script>
+        // Updated Firebase Config from Screenshot
+        const firebaseConfig = {
+            apiKey: "AIzaSyBmijySnRrxUgshchCGe5ZeT...", 
+            authDomain: "ninjaesportsnew.firebaseapp.com",
+            databaseURL: "https://ninjaesportsnew-default-rtdb.firebaseio.com",
+            projectId: "ninjaesportsnew",
+            storageBucket: "ninjaesportsnew.firebasestorage.app",
+            messagingSenderId: "171867489810",
+            appId: "1:171867489810:web:dd442c1f325f483908facb",
+            measurementId: "G-Q386HBJT6Q"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let currentUser = JSON.parse(localStorage.getItem('ninja_cur')) || null;
+        let adminClicks = 0;
+        let tempMatchId = null;
+        let tempFee = 0;
+
+        window.onload = () => {
+            setTimeout(() => {
+                document.getElementById('loading-screen').classList.add('hidden');
+                if(currentUser) loginUser(currentUser.name);
+                else showScreen('auth-screen');
+            }, 2000);
+        };
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            if(id === 'admin-panel') renderAdminData();
+        }
+
+        function toggleAuth() {
+            document.getElementById('login-box').classList.toggle('hidden');
+            document.getElementById('register-box').classList.toggle('hidden');
+        }
+
+        function register() {
+            let n = document.getElementById('reg-name').value.trim();
+            let p = document.getElementById('reg-pass').value.trim();
+            if(!n || !p) return;
+            db.ref('users/' + n).set({name: n, pass: p, coins: 0}).then(() => {
+                alert("Account Created!"); toggleAuth();
+            });
+        }
+
+        function login() {
+            let n = document.getElementById('login-name').value.trim();
+            let p = document.getElementById('login-pass').value.trim();
+            db.ref('users/' + n).once('value', snap => {
+                let u = snap.val();
+                if(u && u.pass === p) loginUser(n);
+                else alert("Wrong Credentials");
+            });
+        }
+
+        function loginUser(name) {
+            db.ref('users/' + name).on('value', snap => {
+                currentUser = snap.val();
+                localStorage.setItem('ninja_cur', JSON.stringify(currentUser));
+                updateUI();
+                showScreen('home-screen');
+                document.getElementById('nav-bar').classList.remove('hidden');
+            });
+        }
+
+        function updateUI() {
+            if(!currentUser) return;
+            document.getElementById('user-coins-display').innerText = `💎 ${currentUser.coins}`;
+            document.getElementById('prof-name').innerText = currentUser.name;
+            document.getElementById('prof-coins').innerText = currentUser.coins;
+            document.getElementById('prof-coins-wallet').innerText = currentUser.coins;
+        }
+
+        function toggleWalletAction(type) {
+            let container = document.getElementById('wallet-action-container');
+            container.classList.remove('hidden');
+            if(type === 'deposit') {
+                container.innerHTML = `<p style="font-size:14px; color:#ccc;">You need to deposit coin please contact admin and deposit and play tournaments.</p>`;
+            } else {
+                container.innerHTML = `
+                    <select id="w-method"><option>EasyPaisa</option><option>JazzCash</option></select>
+                    <input type="text" id="w-num" placeholder="Account Number">
+                    <input type="number" id="w-amt" placeholder="Coins to Withdraw">
+                    <button onclick="requestWithdraw()">Submit Request</button>
+                `;
+            }
+        }
+
+        function requestWithdraw() {
+            let amt = parseInt(document.getElementById('w-amt').value);
+            let num = document.getElementById('w-num').value;
+            let method = document.getElementById('w-method').value;
+
+            if(!amt || !num) return alert("Fill all fields");
+            if(currentUser.coins < amt) return alert("Not enough coins!");
+
+            let reqId = Date.now();
+            db.ref('requests/' + reqId).set({
+                id: reqId, name: currentUser.name, amount: amt, number: num, method: method, status: 'pending'
+            });
+            db.ref('users/' + currentUser.name + '/coins').set(currentUser.coins - amt);
+            alert("Withdraw requested! Coins deducted from wallet.");
+            document.getElementById('wallet-action-container').classList.add('hidden');
+        }
+
+        function openMode(mode) {
+            document.getElementById('mode-title').innerText = mode;
+            showScreen('tourney-list-screen');
+            db.ref('matches').on('value', snap => {
+                let all = snap.val();
+                let filtered = all ? Object.values(all).filter(m => m.mode === mode) : [];
+                renderMatches(filtered);
+            });
+        }
+
+        function renderMatches(data) {
+            let container = document.getElementById('matches-container');
+            let now = new Date();
+            let curTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+
+            container.innerHTML = data.map(m => {
+                let joined = m.joinedPlayers ? Object.keys(m.joinedPlayers) : [];
+                let isJoined = joined.includes(currentUser.name);
+                let isStarted = curTime >= m.time;
+                let isFull = joined.length >= m.limit;
+
+                return `
+                <div class="t-card">
+                    <div class="t-header">
+                        <span>JOINED: <b class="gold-text">${joined.length}/${m.limit}</b></span>
+                        <span class="status-badge ${isStarted ? 'status-started' : 'status-open'}">${isStarted ? 'STARTED' : 'ENTRY OPEN'}</span>
+                    </div>
+                    <div class="t-grid">
+                        <div class="t-item"><span class="t-label">ENTRY FEE</span><span class="t-val">${m.fee}</span></div>
+                        <div class="t-item"><span class="t-label">PRIZE POOL</span><span class="t-val">${m.prize}</span></div>
+                    </div>
+                    <p align="center" style="font-size:12px; color:#888;">🕒 Time: ${m.time}</p>
+                    ${isJoined ? `<div class="room-info">ID: ${m.roomID} | PASS: ${m.roomPass}</div>` : ''}
+                    ${isStarted || isFull || isJoined ? `<button disabled>${isStarted ? 'STARTED' : isFull ? 'FULL' : 'JOINED'}</button>` : 
+                    `<button onclick="confirmJoin('${m.id}', ${m.fee})">JOIN NOW</button>`}
+                </div>`;
+            }).join('');
+        }
+
+        function confirmJoin(mId, fee) {
+            if(currentUser.coins < fee) return alert("Not enough coins!");
+            if(confirm("Confirm Join?")) {
+                tempMatchId = mId;
+                tempFee = fee;
+                document.getElementById('join-appname').value = currentUser.name;
+                showScreen('join-confirm-screen');
+            }
+        }
+
+        function finalJoinStep() {
+            let ign = document.getElementById('join-ign').value.trim();
+            let appn = document.getElementById('join-appname').value;
+            let uid = document.getElementById('join-uid').value.trim();
+
+            if(!ign || !uid) return alert("All fields are required!");
+
+            if(confirm("Please check you will enter in game name and in app name and free fire UID\n\nIGN: " + ign + "\nApp Name: " + appn + "\nUID: " + uid)) {
+                db.ref('matches/' + tempMatchId + '/joinedPlayers/' + currentUser.name).set({
+                    ign: ign,
+                    appName: appn,
+                    uid: uid
+                });
+                db.ref('users/' + currentUser.name + '/coins').set(currentUser.coins - tempFee);
+                alert("Tournament Joined Successfully!");
+                showScreen('home-screen');
+            }
+        }
+
+        function checkAdminTrigger() { adminClicks++; if(adminClicks >= 15) { adminClicks = 0; showScreen('admin-panel'); } }
+
+        function publishMatch() {
+            let id = Date.now();
+            let m = {
+                id: id, mode: document.getElementById('adm-mode').value, roomID: document.getElementById('adm-id').value,
+                roomPass: document.getElementById('adm-pass').value, limit: document.getElementById('adm-limit').value,
+                fee: document.getElementById('adm-fee').value, prize: document.getElementById('adm-prize').value,
+                time: document.getElementById('adm-time').value
+            };
+            db.ref('matches/' + id).set(m).then(() => alert("Match Live!"));
+        }
+
+        function renderAdminData() {
+            db.ref('users').once('value', snap => {
+                let html = "";
+                snap.forEach(u => { html += `<div>${u.key} (💎${u.val().coins})</div>`; });
+                document.getElementById('admin-all-users').innerHTML = html;
+            });
+            db.ref('requests').on('value', snap => {
+                let html = "";
+                snap.forEach(r => { 
+                    html += `<div style="border-bottom:1px solid #333; padding:5px;">${r.val().name}: ${r.val().amount} (${r.val().method})<br>${r.val().number} <button onclick="db.ref('requests/${r.key}').remove()" style="width:auto; padding:2px 5px; background:red;">X</button></div>`; 
+                });
+                document.getElementById('admin-req-list').innerHTML = html || "No requests";
+            });
+            db.ref('matches').on('value', snap => {
+                let html = "";
+                snap.forEach(m => {
+                    html += `<div style="margin-bottom:10px;">${m.val().mode} - ${m.val().time} <br>
+                    <button onclick="viewPlayers('${m.key}')" style="width:auto; padding:2px 5px; background:var(--green); color:black;">View List</button>
+                    <button onclick="db.ref('matches/${m.key}').remove()" style="width:auto; padding:2px 5px; background:var(--red); color:white;">Delete</button></div>`;
+                });
+                document.getElementById('admin-matches-list').innerHTML = html;
+            });
+        }
+
+        function viewPlayers(mId) {
+            db.ref('matches/' + mId + '/joinedPlayers').once('value', snap => {
+                let players = snap.val();
+                let html = "";
+                if(players) {
+                    Object.values(players).forEach(p => {
+                        html += `<div style="border-bottom:1px solid #444; margin-bottom:10px; padding-bottom:5px;">
+                            <b>In-Game:</b> ${p.ign}<br>
+                            <b>App Name:</b> ${p.appName}<br>
+                            <b>UID:</b> ${p.uid}
+                        </div>`;
+                    });
+                } else { html = "No players joined yet."; }
+                document.getElementById('player-details-content').innerHTML = html;
+                document.getElementById('admin-player-list-modal').classList.remove('hidden');
+            });
+        }
+
+        function adjustCoins(type) {
+            let user = document.getElementById('adm-target-user').value;
+            let amt = parseInt(document.getElementById('adm-amount').value);
+            db.ref('users/' + user).once('value', snap => {
+                if(snap.exists()) {
+                    let newBal = type === 'add' ? snap.val().coins + amt : snap.val().coins - amt;
+                    db.ref('users/' + user + '/coins').set(newBal);
+                    alert("Updated!");
+                } else alert("User not found");
+            });
+        }
+
+        function logout() { localStorage.clear(); location.reload(); }
+    </script>
+</body>
+</html>
